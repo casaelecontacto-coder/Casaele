@@ -98,3 +98,14 @@ describe('consultation request details', () => {
     expect(mocks.sendConfirmation).not.toHaveBeenCalled()
   })
 })
+
+describe('admin list', () => {
+  it('only asks for paid consultations', async () => {
+    const find = vi.fn(() => ({ sort: () => Promise.resolve([]) }))
+    const Model = (await import('../models/ConsultationRequest.js')).default
+    Model.find = find
+    const r = await fetch(base).then((x) => x.status)
+    expect(r).toBe(200)
+    expect(find).toHaveBeenCalledWith({ paymentStatus: 'paid' })
+  })
+})

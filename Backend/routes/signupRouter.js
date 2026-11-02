@@ -16,8 +16,9 @@ const esc = (v) => String(v || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  *  - DELETE /:id       admin
  *
  * Every new entry also emails the team (fire-and-forget).
+ * `adminFilter` limits what the admin list shows (e.g. { paymentStatus: 'paid' }).
  */
-export function makeSignupRouter({ Model, title, adminLabel, fields = [], dedupeBy = [], confirmation, deferEmails = false }) {
+export function makeSignupRouter({ Model, title, adminLabel, fields = [], dedupeBy = [], confirmation, deferEmails = false, adminFilter = {} }) {
   const router = express.Router()
 
   const notify = (entry) => {
@@ -79,7 +80,7 @@ export function makeSignupRouter({ Model, title, adminLabel, fields = [], dedupe
 
   router.get('/', verifyAdminAccess, async (req, res) => {
     try {
-      res.json(await Model.find().sort({ createdAt: -1 }))
+      res.json(await Model.find(adminFilter).sort({ createdAt: -1 }))
     } catch (e) {
       console.error(`${title} list error:`, e?.message || e)
       res.status(500).json({ message: 'Failed to fetch entries' })

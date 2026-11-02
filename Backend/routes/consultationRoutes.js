@@ -22,6 +22,8 @@ const router = makeSignupRouter({
   ],
   // The team alert and the confirmation email go out once the payment is confirmed.
   deferEmails: true,
+  // Unpaid requests stay out of the admin panel: nothing is visible until the payment is confirmed.
+  adminFilter: { paymentStatus: 'paid' },
   confirmation: (e) => {
     const len = String(e.duration || '').replace(/\s*minutes?/i, '-minute').trim()
     return {
