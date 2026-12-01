@@ -6,6 +6,7 @@ import express from 'express'
 const MATERIAL_ID = '64b000000000000000000001'
 const ROOT_ID = '64b0000000000000000000a1'
 const REPLY_ID = '64b0000000000000000000a2'
+const PENDING_ID = '64b0000000000000000000a3'
 
 const db = { comments: [], recent: 0 }
 
@@ -19,7 +20,10 @@ vi.mock('../models/Material.js', () => ({
 vi.mock('../models/ChapterComment.js', () => ({
   default: {
     find: vi.fn((q) => {
-      const rows = q.parent ? db.comments.filter((c) => String(c.parent) === String(q.parent)) : db.comments
+      // Just enough of Mongo's matching for the filters the route uses.
+      const cond = (c, k) => (k.approved ? c.approved !== false : k.uid !== undefined ? c.uid === k.uid : true)
+      let rows = q.parent ? db.comments.filter((c) => String(c.parent) === String(q.parent)) : db.comments
+      if (q.$or) rows = rows.filter((c) => q.$or.some((k) => cond(c, k)))
       const chain = { sort: () => chain, limit: () => chain, populate: () => chain, lean: async () => rows, then: (r) => Promise.resolve(rows).then(r), select: async () => rows }
       return chain
     }),
@@ -27,7 +31,13 @@ vi.mock('../models/ChapterComment.js', () => ({
     findById: vi.fn(async (id) => db.comments.find((c) => String(c._id) === String(id)) || null),
     create: vi.fn(async (doc) => ({ _id: 'new1', createdAt: new Date(), ...doc })),
     deleteMany: vi.fn(async () => ({})),
-    updateMany: vi.fn(async (q) => { db.unpinned = q; return {} }),
+    updateMany: vi.fn(async (q, u) => {
+      if (u?.$set?.approved) {
+        const ids = (q._id.$in || [q._id]).map(String)
+        db.comments.forEach((c) => { if (ids.includes(String(c._id))) c.approved = true })
+      } else db.unpinned = q
+      return {}
+    }),
   },
 }))
 
@@ -62,6 +72,7 @@ beforeEach(() => {
   db.comments = [
     { _id: ROOT_ID, material: MATERIAL_ID, parent: null, uid: 'alice-uid', name: 'Alice', text: 'First!', createdAt: new Date(), save: async function () {} },
     { _id: REPLY_ID, material: MATERIAL_ID, parent: ROOT_ID, uid: 'bob-uid', name: 'Bob', text: 'Hi Alice', createdAt: new Date(), save: async function () {} },
+    { _id: PENDING_ID, material: MATERIAL_ID, parent: null, uid: 'bob-uid', name: 'Bob', text: 'Waiting', approved: false, createdAt: new Date(), save: async function () {} },
   ]
 })
 
@@ -77,8 +88,8 @@ describe('GET /', () => {
     const res = await call(`?material=${MATERIAL_ID}`)
     const data = await res.json()
     expect(res.status).toBe(200)
-    expect(data.comments).toHaveLength(2)
-    expect(data.comments.every((c) => c.mine === false && !('uid' in c))).toBe(true)
+    expect(data.comments).toHaveLength(2) // the waiting comment is hidden
+    expect(data.comments.every((c) => c.mine === false && !('uid' in c) && !c.pending)).toBe(true)
     expect(data.canModerate).toBe(false)
   })
 
@@ -87,6 +98,12 @@ describe('GET /', () => {
     expect(alice.comments.map((c) => c.mine)).toEqual([true, false])
     const admin = await (await call(`?material=${MATERIAL_ID}`, { token: 'admin' })).json()
     expect(admin.canModerate).toBe(true)
+    expect(admin.comments).toHaveLength(3)
+  })
+
+  it('shows authors their own waiting comments', async () => {
+    const bob = await (await call(`?material=${MATERIAL_ID}`, { token: 'bob' })).json()
+    expect(bob.comments.find((c) => c._id === PENDING_ID)).toMatchObject({ pending: true, mine: true })
   })
 
   it('404s for an unknown chapter', async () => {
@@ -95,8 +112,40 @@ describe('GET /', () => {
 })
 
 describe('POST /', () => {
-  it('requires login', async () => {
-    expect((await call('', { method: 'POST', body: { material: MATERIAL_ID, text: 'hi' } })).status).toBe(401)
+  it('lets a guest post with a name; it waits for approval', async () => {
+    const res = await call('', { method: 'POST', body: { material: MATERIAL_ID, text: 'hi', name: '  Priya  ' } })
+    const data = await res.json()
+    expect(res.status).toBe(201)
+    expect(data).toMatchObject({ name: 'Priya', pending: true, isTeam: false, mine: false })
+  })
+
+  it('asks a guest for a name', async () => {
+    expect((await call('', { method: 'POST', body: { material: MATERIAL_ID, text: 'hi' } })).status).toBe(400)
+  })
+
+  it('quietly drops honeypot posts', async () => {
+    const { default: CC } = await import('../models/ChapterComment.js')
+    CC.create.mockClear()
+    const res = await call('', { method: 'POST', body: { material: MATERIAL_ID, text: 'buy now', name: 'x', website: 'spam.com' } })
+    expect(res.status).toBe(201)
+    expect(CC.create).not.toHaveBeenCalled()
+  })
+
+  it('learner comments wait for approval; team comments go live with a badge', async () => {
+    const bob = await (await call('', { method: 'POST', token: 'bob', body: { material: MATERIAL_ID, text: 'q?' } })).json()
+    expect(bob).toMatchObject({ pending: true, isTeam: false })
+    const admin = await (await call('', { method: 'POST', token: 'admin', body: { material: MATERIAL_ID, text: 'answer' } })).json()
+    expect(admin).toMatchObject({ pending: false, isTeam: true })
+  })
+
+  it('the team replying to a waiting comment publishes it', async () => {
+    const res = await call('', { method: 'POST', token: 'admin', body: { material: MATERIAL_ID, parent: PENDING_ID, text: 'thanks!' } })
+    expect(res.status).toBe(201)
+    expect(db.comments[2].approved).toBe(true)
+  })
+
+  it('learners cannot reply to a waiting comment', async () => {
+    expect((await call('', { method: 'POST', token: 'alice', body: { material: MATERIAL_ID, parent: PENDING_ID, text: 'hm' } })).status).toBe(404)
   })
 
   it('rejects empty and over-long text', async () => {
@@ -157,7 +206,7 @@ describe('admin moderation: list + pin', () => {
     const res = await call('/admin/all', { token: 'admin' })
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body.comments).toHaveLength(2)
+    expect(body.comments).toHaveLength(3)
     expect(body.comments[0]).not.toHaveProperty('uid')
   })
 
@@ -173,5 +222,34 @@ describe('admin moderation: list + pin', () => {
     expect((await call(`/${ROOT_ID}/pin`, { method: 'PATCH', token: 'alice', body: { pinned: true } })).status).toBe(403)
     expect((await call(`/${REPLY_ID}/pin`, { method: 'PATCH', token: 'admin', body: { pinned: true } })).status).toBe(400)
     expect((await call(`/${ROOT_ID}/pin`, { method: 'PATCH', token: 'admin', body: {} })).status).toBe(400)
+  })
+})
+
+describe('admin moderation: approve, edit, reply', () => {
+  it('approves and edits for admins only', async () => {
+    expect((await call(`/${PENDING_ID}`, { method: 'PATCH', token: 'bob', body: { approved: true } })).status).toBe(403)
+    const res = await call(`/${PENDING_ID}`, { method: 'PATCH', token: 'admin', body: { approved: true, text: ' Fixed typo ' } })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ approved: true, text: 'Fixed typo' })
+    expect(db.comments[2].approved).toBe(true)
+  })
+
+  it('rejects empty edits and non-boolean approval', async () => {
+    expect((await call(`/${PENDING_ID}`, { method: 'PATCH', token: 'admin', body: { text: '  ' } })).status).toBe(400)
+    expect((await call(`/${PENDING_ID}`, { method: 'PATCH', token: 'admin', body: { approved: 'yes' } })).status).toBe(400)
+  })
+
+  it('lists approval state, team and guest flags', async () => {
+    const body = await (await call('/admin/all', { token: 'admin' })).json()
+    expect(body.comments.find((c) => c._id === PENDING_ID)).toMatchObject({ approved: false, isTeam: false, guest: false })
+  })
+
+  it('replies from the admin panel as the team, publishing the thread', async () => {
+    expect((await call('/admin/reply', { method: 'POST', token: 'alice', body: { parent: PENDING_ID, text: 'x' } })).status).toBe(403)
+    const res = await call('/admin/reply', { method: 'POST', token: 'admin', body: { parent: PENDING_ID, text: 'Welcome!' } })
+    const data = await res.json()
+    expect(res.status).toBe(201)
+    expect(data).toMatchObject({ parent: PENDING_ID, isTeam: true, pending: false })
+    expect(db.comments[2].approved).toBe(true)
   })
 })
