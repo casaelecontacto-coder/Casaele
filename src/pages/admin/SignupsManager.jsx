@@ -3,12 +3,13 @@ import { apiGet, apiSend } from '../../utils/api'
 
 // Shared admin table for "someone signed up" collections (club signups,
 // 1:1 consultation requests). Each page passes its endpoint and extra columns.
-export default function SignupsManager({ title, endpoint, columns, hint, details }) {
+export default function SignupsManager({ title, endpoint, columns, hint, details, paymentTabs }) {
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actingId, setActingId] = useState('')
   const [viewing, setViewing] = useState(null)
+  const [tab, setTab] = useState('all')
 
   useEffect(() => {
     apiGet(endpoint)
@@ -35,16 +36,39 @@ export default function SignupsManager({ title, endpoint, columns, hint, details
     finally { setActingId('') }
   }
 
-  const fresh = items.filter((x) => x.status !== 'contacted').length
+  const isPaid = (x) => x.paymentStatus === 'paid'
+  const paidCount = items.filter(isPaid).length
+  const shown = !paymentTabs || tab === 'all' ? items : items.filter((x) => (tab === 'paid' ? isPaid(x) : !isPaid(x)))
+  const fresh = shown.filter((x) => x.status !== 'contacted').length
+  const tabList = [
+    ['all', 'All', items.length],
+    ['paid', 'Paid', paidCount],
+    ['unpaid', 'Unpaid', items.length - paidCount]
+  ]
   const colSpan = columns.length + 5
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">{title}</h1>
       {error && <div className="text-sm text-casa-red">{error}</div>}
+      {paymentTabs && (
+        <div className="flex gap-2" role="tablist">
+          {tabList.map(([key, label, n]) => (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`px-4 py-2 rounded-full text-sm font-medium border ${tab === key ? 'bg-casa-ink text-white border-casa-ink' : 'bg-white text-casa-ink/75 border-casa-ink/12 hover:bg-casa-cream/60'}`}
+            >
+              {label} <span className="opacity-70">({n})</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="rounded-xl bg-white shadow-sm border border-casa-ink/12 overflow-x-auto">
         <div className="p-3 border-b text-sm text-casa-ink/65">
-          {items.length} total · {fresh} not contacted yet.{hint ? ` ${hint}` : ''}
+          {shown.length} {paymentTabs && tab !== 'all' ? tab : 'total'} · {fresh} not contacted yet.{hint ? ` ${hint}` : ''}
         </div>
         <table className="min-w-full text-left">
           <thead className="bg-casa-cream/40 text-casa-ink/65 text-sm">
@@ -60,9 +84,9 @@ export default function SignupsManager({ title, endpoint, columns, hint, details
           <tbody className="divide-y divide-gray-100">
             {loading ? (
               <tr><td className="px-4 py-3" colSpan={colSpan}>Loading...</td></tr>
-            ) : items.length === 0 ? (
+            ) : shown.length === 0 ? (
               <tr><td className="px-4 py-3 text-casa-ink/65" colSpan={colSpan}>Nobody yet.</td></tr>
-            ) : items.map((x) => (
+            ) : shown.map((x) => (
               <tr key={x._id} className="hover:bg-casa-cream/40">
                 <td className="px-4 py-3 font-medium text-casa-ink">{x.name}</td>
                 <td className="px-4 py-3 text-casa-ink/75"><a href={`mailto:${x.email}`} className="hover:underline">{x.email}</a></td>
