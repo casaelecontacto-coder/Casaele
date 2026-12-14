@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../models/CourseInfo.js', () => ({
   COURSE_INFO_LEVELS: ['A1.1', 'A1.2', 'A2.1', 'A2.2'],
-  COURSE_INFO_FIELDS: ['published', 'updated', 'registrationDates', 'reviewPeriod', 'admissionResults', 'startEndDates'],
+  COURSE_INFO_FIELDS: ['published', 'updated', 'registrationDates', 'reviewPeriod', 'admissionResults', 'startEndDates', 'timings'],
   default: { find: mocks.find, findOneAndUpdate: mocks.findOneAndUpdate }
 }))
 vi.mock('../middleware/superAdminAuth.js', () => ({
@@ -54,13 +54,14 @@ describe('GET /api/course-info', () => {
 describe('PUT /api/course-info/:level', () => {
   it('saves only the known fields, trimmed', async () => {
     mocks.findOneAndUpdate.mockImplementation((q, upd) => lean({ level: q.level, ...upd.$set }))
-    const { status, body } = await put('A1.1', { published: '  10 December 2026 ', startEndDates: 'Weekday: 2 Feb – 10 Apr 2027', isAdmin: true })
+    const { status, body } = await put('A1.1', { published: '  10 December 2026 ', startEndDates: 'Weekday: 2 Feb – 10 Apr 2027', timings: ' Mon, Wed, Fri · 7–9 pm IST ', isAdmin: true })
     expect(status).toBe(200)
     const [query, update, opts] = mocks.findOneAndUpdate.mock.calls[0]
     expect(query).toEqual({ level: 'A1.1' })
     expect(update.$set).not.toHaveProperty('isAdmin')
     expect(update.$set.published).toBe('10 December 2026')
     expect(update.$set.updated).toBe('')
+    expect(update.$set.timings).toBe('Mon, Wed, Fri · 7–9 pm IST')
     expect(opts.upsert).toBe(true)
     expect(body.startEndDates).toBe('Weekday: 2 Feb – 10 Apr 2027')
   })

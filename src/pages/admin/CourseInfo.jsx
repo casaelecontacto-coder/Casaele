@@ -17,6 +17,7 @@ const FIELDS = [
   { key: 'reviewPeriod', label: 'Document review and enrolment period (internal Casa de ELE process)', hint: 'e.g. 21–25 January 2027' },
   { key: 'admissionResults', label: 'Admission results published', hint: 'e.g. 27 January 2027' },
   { key: 'startEndDates', label: 'Start and end dates', hint: 'e.g. Weekday: 2 Feb – 10 Apr 2027 · Weekend: 6 Feb – 16 May 2027' },
+  { key: 'timings', label: 'Timings & dates', hint: 'e.g. Weekday: Mon, Wed, Fri · 7–9 pm IST · Weekend: Sat & Sun · 10 am–12 pm IST' },
 ]
 const empty = () => Object.fromEntries(FIELDS.map(f => [f.key, '']))
 
