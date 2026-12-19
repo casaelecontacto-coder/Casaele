@@ -1,20 +1,27 @@
 /**
- * Tests: course information (the "Populated from backend" dates on course pages).
- * Public read always lists every sub-level; only admins can save, and only known fields.
+ * Tests: course information for the level pages — batches and site-wide prices.
+ * Anyone can read; only admins can add, change or delete; bad input is refused.
  */
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest'
 import express from 'express'
 
 const mocks = vi.hoisted(() => ({
-  find: vi.fn(),
-  findOneAndUpdate: vi.fn(),
+  batchFind: vi.fn(),
+  batchCreate: vi.fn(),
+  batchUpdate: vi.fn(),
+  batchDelete: vi.fn(),
+  settingsFind: vi.fn(),
+  settingsUpdate: vi.fn(),
   admin: { allow: true }
 }))
 
 vi.mock('../models/CourseInfo.js', () => ({
-  COURSE_INFO_LEVELS: ['A1.1', 'A1.2', 'A2.1', 'A2.2'],
-  COURSE_INFO_FIELDS: ['published', 'updated', 'registrationDates', 'reviewPeriod', 'admissionResults', 'startEndDates', 'timings'],
-  default: { find: mocks.find, findOneAndUpdate: mocks.findOneAndUpdate }
+  SUB_LEVELS: ['A1.1', 'A1.2', 'A2.1', 'A2.2', 'B1.1', 'B1.2', 'B2.1', 'B2.2', 'B2.3', 'C1.1', 'C1.2', 'C1.3'],
+  BATCH_TYPES: ['Weekday', 'Weekend'],
+  BATCH_STATUSES: ['Coming soon', 'Enrolling now', 'Full', 'In progress'],
+  SETTINGS_DEFAULTS: { priceWeekday: 15999, priceWeekend: 17499, foundingPriceWeekday: 13999, foundingPriceWeekend: 15499, foundingOfferEnd: null, referralDiscount: 500 },
+  CourseBatch: { find: mocks.batchFind, create: mocks.batchCreate, findByIdAndUpdate: mocks.batchUpdate, findByIdAndDelete: mocks.batchDelete },
+  CourseSettings: { findOne: mocks.settingsFind, findOneAndUpdate: mocks.settingsUpdate }
 }))
 vi.mock('../middleware/superAdminAuth.js', () => ({
   verifyAdminAccess: (req, res, next) => (mocks.admin.allow ? next() : res.status(403).json({ message: 'Access denied' }))
@@ -30,52 +37,112 @@ const base = `http://127.0.0.1:${server.address().port}/api/course-info`
 afterAll(() => server.close())
 
 const lean = (v) => ({ lean: () => Promise.resolve(v) })
-const put = (level, body) =>
-  fetch(`${base}/${encodeURIComponent(level)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const send = (path, method, body) =>
+  fetch(base + path, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
     .then(async (r) => ({ status: r.status, body: await r.json() }))
+const ID = '64b7f0c2a1b2c3d4e5f60718'
+const batch = (over = {}) => ({ subLevel: 'A1.1', batchType: 'Weekday', status: 'Enrolling now', startDate: '2027-01-12', endDate: '2027-03-20', days: ' Mon, Wed, Fri ', timeIst: '7:00 to 9:00 pm', applyBy: '2027-01-05', ...over })
 
 beforeEach(() => {
-  mocks.find.mockReset()
-  mocks.findOneAndUpdate.mockReset()
+  Object.values(mocks).forEach((m) => typeof m === 'function' && m.mockReset())
   mocks.admin.allow = true
 })
 
 describe('GET /api/course-info', () => {
-  it('lists all four sub-levels in order, with empty values for anything not saved', async () => {
-    mocks.find.mockReturnValue(lean([{ level: 'A1.2', registrationDates: '1–20 January 2027', updatedAt: '2026-12-12T00:00:00.000Z' }]))
-    const res = await fetch(base).then((r) => r.json())
-    expect(res.map((r) => r.level)).toEqual(['A1.1', 'A1.2', 'A2.1', 'A2.2'])
-    expect(res[0].registrationDates).toBe('')
-    expect(res[1].registrationDates).toBe('1–20 January 2027')
-    expect(res[1].savedAt).toBe('2026-12-12T00:00:00.000Z')
+  it('returns default prices when none are saved, and batches in level then date order', async () => {
+    mocks.settingsFind.mockReturnValue(lean(null))
+    mocks.batchFind.mockReturnValue(lean([
+      { _id: 'b3', subLevel: 'A1.2', batchType: 'Weekday', status: 'Coming soon', startDate: new Date('2027-01-01') },
+      { _id: 'b2', subLevel: 'A1.1', batchType: 'Weekend', status: 'Coming soon', startDate: new Date('2027-02-06') },
+      { _id: 'b1', subLevel: 'A1.1', batchType: 'Weekday', status: 'Enrolling now', startDate: new Date('2027-01-12'), applyBy: new Date('2027-01-05') },
+    ]))
+    const { status, body } = await send('', 'GET')
+    expect(status).toBe(200)
+    expect(body.settings.priceWeekday).toBe(15999)
+    expect(body.settings.foundingOfferEnd).toBe('')
+    expect(body.batches.map((b) => b.id)).toEqual(['b1', 'b2', 'b3'])
+    expect(body.batches[0].startDate).toBe('2027-01-12')
+    expect(body.batches[0].applyBy).toBe('2027-01-05')
+    expect(body.batches[0].endDate).toBe('')
   })
 })
 
-describe('PUT /api/course-info/:level', () => {
-  it('saves only the known fields, trimmed', async () => {
-    mocks.findOneAndUpdate.mockImplementation((q, upd) => lean({ level: q.level, ...upd.$set }))
-    const { status, body } = await put('A1.1', { published: '  10 December 2026 ', startEndDates: 'Weekday: 2 Feb – 10 Apr 2027', timings: ' Mon, Wed, Fri · 7–9 pm IST ', isAdmin: true })
-    expect(status).toBe(200)
-    const [query, update, opts] = mocks.findOneAndUpdate.mock.calls[0]
-    expect(query).toEqual({ level: 'A1.1' })
-    expect(update.$set).not.toHaveProperty('isAdmin')
-    expect(update.$set.published).toBe('10 December 2026')
-    expect(update.$set.updated).toBe('')
-    expect(update.$set.timings).toBe('Mon, Wed, Fri · 7–9 pm IST')
-    expect(opts.upsert).toBe(true)
-    expect(body.startEndDates).toBe('Weekday: 2 Feb – 10 Apr 2027')
+describe('batches', () => {
+  it('creates a batch with trimmed text and real dates', async () => {
+    mocks.batchCreate.mockImplementation((v) => Promise.resolve({ _id: ID, ...v }))
+    const { status, body } = await send('/batches', 'POST', { ...batch(), isAdmin: true })
+    expect(status).toBe(201)
+    const saved = mocks.batchCreate.mock.calls[0][0]
+    expect(saved).not.toHaveProperty('isAdmin')
+    expect(saved.days).toBe('Mon, Wed, Fri')
+    expect(saved.startDate.toISOString()).toBe('2027-01-12T00:00:00.000Z')
+    expect(body.id).toBe(ID)
+    expect(body.endDate).toBe('2027-03-20')
   })
 
-  it('rejects an unknown level', async () => {
-    const { status } = await put('B9.9', { published: 'x' })
+  it('allows dates to be left empty (a batch that is coming soon)', async () => {
+    mocks.batchCreate.mockImplementation((v) => Promise.resolve({ _id: ID, ...v }))
+    const { status } = await send('/batches', 'POST', batch({ status: 'Coming soon', startDate: '', endDate: '', applyBy: '' }))
+    expect(status).toBe(201)
+    expect(mocks.batchCreate.mock.calls[0][0].startDate).toBeNull()
+  })
+
+  it.each([
+    ['an unknown level', { subLevel: 'D1.1' }],
+    ['an unknown batch type', { batchType: 'Evening' }],
+    ['an unknown status', { status: 'Open' }],
+    ['a date that is not a date', { startDate: '12 Jan 2027' }],
+    ['an end date before the start', { endDate: '2027-01-01' }],
+  ])('refuses %s', async (_, over) => {
+    const { status } = await send('/batches', 'POST', batch(over))
     expect(status).toBe(400)
-    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+    expect(mocks.batchCreate).not.toHaveBeenCalled()
+  })
+
+  it('updates and deletes a batch by id', async () => {
+    mocks.batchUpdate.mockImplementation((id, upd) => lean({ _id: id, ...upd.$set }))
+    const up = await send(`/batches/${ID}`, 'PUT', batch({ status: 'Full' }))
+    expect(up.status).toBe(200)
+    expect(up.body.status).toBe('Full')
+    mocks.batchDelete.mockReturnValue(lean({ _id: ID }))
+    const del = await send(`/batches/${ID}`, 'DELETE')
+    expect(del.status).toBe(200)
+  })
+
+  it('answers 404 for a batch that does not exist', async () => {
+    mocks.batchDelete.mockReturnValue(lean(null))
+    expect((await send(`/batches/${ID}`, 'DELETE')).status).toBe(404)
+    expect((await send('/batches/not-an-id', 'DELETE')).status).toBe(404)
   })
 
   it('refuses anyone who is not an admin', async () => {
     mocks.admin.allow = false
-    const { status } = await put('A1.1', { published: 'x' })
-    expect(status).toBe(403)
-    expect(mocks.findOneAndUpdate).not.toHaveBeenCalled()
+    expect((await send('/batches', 'POST', batch())).status).toBe(403)
+    expect((await send(`/batches/${ID}`, 'DELETE')).status).toBe(403)
+    expect(mocks.batchCreate).not.toHaveBeenCalled()
+    expect(mocks.batchDelete).not.toHaveBeenCalled()
+  })
+})
+
+describe('PUT /api/course-info/settings', () => {
+  const prices = { priceWeekday: '15999', priceWeekend: 17499, foundingPriceWeekday: 13999, foundingPriceWeekend: 15499, foundingOfferEnd: '2027-01-31', referralDiscount: 500 }
+
+  it('saves the six prices', async () => {
+    mocks.settingsUpdate.mockImplementation((q, upd) => lean({ key: 'main', ...upd.$set }))
+    const { status, body } = await send('/settings', 'PUT', prices)
+    expect(status).toBe(200)
+    expect(mocks.settingsUpdate.mock.calls[0][1].$set.priceWeekday).toBe(15999)
+    expect(body.foundingOfferEnd).toBe('2027-01-31')
+  })
+
+  it('refuses a price that is not a number', async () => {
+    const { status } = await send('/settings', 'PUT', { ...prices, priceWeekend: 'lots' })
+    expect(status).toBe(400)
+    expect(mocks.settingsUpdate).not.toHaveBeenCalled()
+  })
+
+  it('refuses anyone who is not an admin', async () => {
+    mocks.admin.allow = false
+    expect((await send('/settings', 'PUT', prices)).status).toBe(403)
   })
 })

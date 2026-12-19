@@ -1,22 +1,41 @@
 import mongoose from 'mongoose'
 
-// The course details the course spec marks "Populated from backend":
-// one record per sub-level (A1.1, A1.2, A2.1, A2.2). Values are free text
-// ("10 January 2027", "1–20 January 2027") so the team can write dates and
-// ranges the way they want them read. An empty value shows a placeholder on
-// the public course page.
-export const COURSE_INFO_LEVELS = ['A1.1', 'A1.2', 'A2.1', 'A2.2']
-export const COURSE_INFO_FIELDS = ['published', 'updated', 'registrationDates', 'reviewPeriod', 'admissionResults', 'startEndDates', 'timings']
+// Course information for the public level pages (A1.1 to C1.3), as laid out
+// in the course page copy: one record per batch, plus one record of
+// site-wide prices. Everything else on a level page is fixed text.
+export const SUB_LEVELS = ['A1.1', 'A1.2', 'A2.1', 'A2.2', 'B1.1', 'B1.2', 'B2.1', 'B2.2', 'B2.3', 'C1.1', 'C1.2', 'C1.3']
+export const BATCH_TYPES = ['Weekday', 'Weekend']
+export const BATCH_STATUSES = ['Coming soon', 'Enrolling now', 'Full', 'In progress']
 
-const courseInfoSchema = new mongoose.Schema({
-  level: { type: String, required: true, unique: true, enum: COURSE_INFO_LEVELS },
-  published: { type: String, default: '' },
-  updated: { type: String, default: '' },
-  registrationDates: { type: String, default: '' },
-  reviewPeriod: { type: String, default: '' },
-  admissionResults: { type: String, default: '' },
-  startEndDates: { type: String, default: '' },
-  timings: { type: String, default: '' },
+const batchSchema = new mongoose.Schema({
+  subLevel: { type: String, required: true, enum: SUB_LEVELS },
+  batchType: { type: String, required: true, enum: BATCH_TYPES },
+  status: { type: String, required: true, enum: BATCH_STATUSES, default: 'Coming soon' },
+  startDate: { type: Date, default: null },
+  endDate: { type: Date, default: null },
+  days: { type: String, default: '' },      // e.g. "Mon, Wed, Fri"
+  timeIst: { type: String, default: '' },   // e.g. "7:00 to 9:00 pm"
+  applyBy: { type: Date, default: null },   // last day to apply and pay
 }, { timestamps: true })
 
-export default mongoose.models.CourseInfo || mongoose.model('CourseInfo', courseInfoSchema)
+// Prices in whole rupees, taxes included. A single record, key "main".
+export const SETTINGS_DEFAULTS = {
+  priceWeekday: 15999,
+  priceWeekend: 17499,
+  foundingPriceWeekday: 13999,
+  foundingPriceWeekend: 15499,
+  foundingOfferEnd: null,   // the founding price hides itself after this date
+  referralDiscount: 500,
+}
+const settingsSchema = new mongoose.Schema({
+  key: { type: String, required: true, unique: true, default: 'main' },
+  priceWeekday: { type: Number, min: 0 },
+  priceWeekend: { type: Number, min: 0 },
+  foundingPriceWeekday: { type: Number, min: 0 },
+  foundingPriceWeekend: { type: Number, min: 0 },
+  foundingOfferEnd: { type: Date, default: null },
+  referralDiscount: { type: Number, min: 0 },
+}, { timestamps: true })
+
+export const CourseBatch = mongoose.models.CourseBatch || mongoose.model('CourseBatch', batchSchema)
+export const CourseSettings = mongoose.models.CourseSettings || mongoose.model('CourseSettings', settingsSchema)
