@@ -95,6 +95,7 @@ router.put('/settings', verifyAdminAccess, async (req, res) => {
     const body = req.body || {}
     const update = {}
     for (const k of Object.keys(SETTINGS_DEFAULTS)) {
+      if (!(k in body)) continue // a field the form didn't send keeps its saved value
       if (k === 'foundingOfferEnd') {
         const d = toDate(body[k])
         if (d === undefined) return res.status(400).json({ message: 'Founding offer end must be a date (YYYY-MM-DD)' })

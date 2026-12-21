@@ -26,6 +26,14 @@ export const SETTINGS_DEFAULTS = {
   foundingPriceWeekend: 15499,
   foundingOfferEnd: null,   // the founding price hides itself after this date
   referralDiscount: 500,
+  bookingDiscount: 1000,
+  waitlistDiscount: 600,         // waitlist-only discount on a group course         // "Book classes now & save ₹1,000" on the home page
+  deleWaitlistDiscount: 999,     // waitlist-only discount on DELE exam preparation
+  delePriceA2: 4999,             // DELE exam preparation, per course
+  delePriceB1: 4299,
+  delePriceB2: 4999,
+  deleEarlyBirdDiscount: 400,    // first 3 enrolments
+  deleStudyPartnerDiscount: 200, // each, when two enrol together
 }
 const settingsSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true, default: 'main' },
@@ -35,6 +43,14 @@ const settingsSchema = new mongoose.Schema({
   foundingPriceWeekend: { type: Number, min: 0 },
   foundingOfferEnd: { type: Date, default: null },
   referralDiscount: { type: Number, min: 0 },
+  bookingDiscount: { type: Number, min: 0 },
+  waitlistDiscount: { type: Number, min: 0 },
+  deleWaitlistDiscount: { type: Number, min: 0 },
+  delePriceA2: { type: Number, min: 0 },
+  delePriceB1: { type: Number, min: 0 },
+  delePriceB2: { type: Number, min: 0 },
+  deleEarlyBirdDiscount: { type: Number, min: 0 },
+  deleStudyPartnerDiscount: { type: Number, min: 0 },
 }, { timestamps: true })
 
 export const CourseBatch = mongoose.models.CourseBatch || mongoose.model('CourseBatch', batchSchema)

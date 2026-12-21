@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { apiGet, apiSend } from '../../utils/api'
 
 // Course information for the public level pages (A1.1 to C1.3).
-// One row per batch, plus six site-wide prices. Each level page shows one
+// One row per batch, plus the site-wide prices (group courses, offers, DELE). Each level page shows one
 // card per batch of its level; with no batch it shows "New batch coming soon".
 const LEVELS = ['A1.1', 'A1.2', 'A2.1', 'A2.2', 'B1.1', 'B1.2', 'B2.1', 'B2.2', 'B2.3', 'C1.1', 'C1.2', 'C1.3']
 const TYPES = ['Weekday', 'Weekend']
@@ -13,14 +13,29 @@ const STATUS_HELP = {
   'Full': 'Shows “This batch is full” and a Join the waitlist button.',
   'In progress': 'Shown only when the level has no other batch, with a Join the waitlist button.',
 }
-const PRICE_FIELDS = [
-  { key: 'priceWeekday', label: 'Weekday price (INR, taxes included)' },
-  { key: 'priceWeekend', label: 'Weekend price (INR, taxes included)' },
-  { key: 'foundingPriceWeekday', label: 'Founding price, weekday (INR)' },
-  { key: 'foundingPriceWeekend', label: 'Founding price, weekend (INR)' },
-  { key: 'foundingOfferEnd', label: 'Founding offer ends', type: 'date', hint: 'The founding price hides itself after this date. Leave empty to keep showing it.' },
-  { key: 'referralDiscount', label: 'Referral discount (INR)' },
+const PRICE_GROUPS = [
+  { title: 'Group courses (A1 to C1)', hint: 'Course pages, the Courses page, the home page and the waitlist page.', fields: [
+    { key: 'priceWeekday', label: 'Weekday price (INR, taxes included)' },
+    { key: 'priceWeekend', label: 'Weekend price (INR, taxes included)' },
+    { key: 'foundingPriceWeekday', label: 'Founding price, weekday (INR)' },
+    { key: 'foundingPriceWeekend', label: 'Founding price, weekend (INR)' },
+    { key: 'foundingOfferEnd', label: 'Founding offer ends', type: 'date', hint: 'The founding price hides itself after this date. Leave empty to keep showing it.' },
+    { key: 'referralDiscount', label: 'Referral discount (INR)' },
+  ] },
+  { title: 'Offers', hint: 'The savings named on buttons and banners.', fields: [
+    { key: 'bookingDiscount', label: 'Home page: “Book classes now & save” (INR)' },
+    { key: 'waitlistDiscount', label: 'Waitlist: discount on the course (INR)' },
+    { key: 'deleWaitlistDiscount', label: 'Waitlist: discount on DELE preparation (INR)' },
+  ] },
+  { title: 'DELE exam preparation', hint: 'The DELE course pages. DELE C1 is not open yet.', fields: [
+    { key: 'delePriceA2', label: 'DELE A2 price (INR)' },
+    { key: 'delePriceB1', label: 'DELE B1 price (INR)' },
+    { key: 'delePriceB2', label: 'DELE B2 price (INR)' },
+    { key: 'deleEarlyBirdDiscount', label: 'Early bird discount, first 3 enrolments (INR)' },
+    { key: 'deleStudyPartnerDiscount', label: 'Study partner discount, each (INR)' },
+  ] },
 ]
+const PRICE_FIELDS = PRICE_GROUPS.flatMap((g) => g.fields)
 const blankBatch = (subLevel = 'A1.1') => ({ subLevel, batchType: 'Weekday', status: 'Coming soon', startDate: '', endDate: '', days: '', timeIst: '', applyBy: '' })
 const fmt = (ymd) => (ymd ? new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—')
 
@@ -110,7 +125,7 @@ export default function CourseInfo() {
     try {
       const res = await apiSend('/api/course-info/settings', 'PUT', prices)
       setPrices(Object.fromEntries(PRICE_FIELDS.map((f) => [f.key, res[f.key] ?? ''])))
-      setPriceMsg('Saved. Every level page uses these prices on the next visit.')
+      setPriceMsg('Saved. The website uses these prices on the next visit.')
     } catch (err) {
       setPriceMsg(err?.message || 'Save failed')
     } finally { setSavingPrices(false) }
@@ -201,20 +216,27 @@ export default function CourseInfo() {
           <form onSubmit={savePrices} className={card + ' overflow-hidden'}>
             <div className="p-4 border-b">
               <div className="text-lg font-semibold text-casa-ink">Prices and offers</div>
-              <div className="text-sm text-casa-ink/65">The same for every level. Changed rarely.</div>
+              <div className="text-sm text-casa-ink/65">Every price on the website comes from here. Saved prices show on the next visit.</div>
             </div>
-            <div className="p-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {PRICE_FIELDS.map((f) => (
-                <Field key={f.key} label={f.label} hint={f.hint}>
-                  <input
-                    type={f.type || 'number'} min={0} className={input}
-                    value={prices?.[f.key] ?? ''}
-                    onChange={(e) => { setPrices({ ...prices, [f.key]: e.target.value }); setPriceMsg('') }}
-                    required={!f.type}
-                  />
-                </Field>
-              ))}
-            </div>
+            {PRICE_GROUPS.map((g) => (
+              <fieldset key={g.title} className="p-4 border-b last:border-b-0">
+                <legend className="sr-only">{g.title}</legend>
+                <div className="font-semibold text-casa-ink">{g.title}</div>
+                <div className="text-sm text-casa-ink/65 mb-3">{g.hint}</div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {g.fields.map((f) => (
+                    <Field key={f.key} label={f.label} hint={f.hint}>
+                      <input
+                        type={f.type || 'number'} min={0} className={input}
+                        value={prices?.[f.key] ?? ''}
+                        onChange={(e) => { setPrices({ ...prices, [f.key]: e.target.value }); setPriceMsg('') }}
+                        required={!f.type}
+                      />
+                    </Field>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
             <div className="p-4 border-t flex items-center gap-3">
               <button type="submit" disabled={savingPrices} className={btn}>{savingPrices ? 'Saving...' : 'Save prices'}</button>
               {priceMsg && <span className="text-sm text-casa-ink/70">{priceMsg}</span>}

@@ -19,7 +19,7 @@ vi.mock('../models/CourseInfo.js', () => ({
   SUB_LEVELS: ['A1.1', 'A1.2', 'A2.1', 'A2.2', 'B1.1', 'B1.2', 'B2.1', 'B2.2', 'B2.3', 'C1.1', 'C1.2', 'C1.3'],
   BATCH_TYPES: ['Weekday', 'Weekend'],
   BATCH_STATUSES: ['Coming soon', 'Enrolling now', 'Full', 'In progress'],
-  SETTINGS_DEFAULTS: { priceWeekday: 15999, priceWeekend: 17499, foundingPriceWeekday: 13999, foundingPriceWeekend: 15499, foundingOfferEnd: null, referralDiscount: 500 },
+  SETTINGS_DEFAULTS: { priceWeekday: 15999, priceWeekend: 17499, foundingPriceWeekday: 13999, foundingPriceWeekend: 15499, foundingOfferEnd: null, referralDiscount: 500, bookingDiscount: 1000, waitlistDiscount: 600, deleWaitlistDiscount: 999, delePriceA2: 4999, delePriceB1: 4299, delePriceB2: 4999, deleEarlyBirdDiscount: 400, deleStudyPartnerDiscount: 200 },
   CourseBatch: { find: mocks.batchFind, create: mocks.batchCreate, findByIdAndUpdate: mocks.batchUpdate, findByIdAndDelete: mocks.batchDelete },
   CourseSettings: { findOne: mocks.settingsFind, findOneAndUpdate: mocks.settingsUpdate }
 }))
@@ -60,6 +60,8 @@ describe('GET /api/course-info', () => {
     expect(status).toBe(200)
     expect(body.settings.priceWeekday).toBe(15999)
     expect(body.settings.foundingOfferEnd).toBe('')
+    expect(body.settings.delePriceB1).toBe(4299)
+    expect(body.settings.delePriceB2).toBe(4999)
     expect(body.batches.map((b) => b.id)).toEqual(['b1', 'b2', 'b3'])
     expect(body.batches[0].startDate).toBe('2027-01-12')
     expect(body.batches[0].applyBy).toBe('2027-01-05')
@@ -133,6 +135,20 @@ describe('PUT /api/course-info/settings', () => {
     expect(status).toBe(200)
     expect(mocks.settingsUpdate.mock.calls[0][1].$set.priceWeekday).toBe(15999)
     expect(body.foundingOfferEnd).toBe('2027-01-31')
+  })
+
+  it('saves the DELE prices and offers too', async () => {
+    mocks.settingsUpdate.mockImplementation((q, upd) => lean({ key: 'main', ...upd.$set }))
+    const { status, body } = await send('/settings', 'PUT', { ...prices, delePriceA2: 4999, delePriceB1: '4299', delePriceB2: 4999, deleEarlyBirdDiscount: 400, deleStudyPartnerDiscount: 200, deleWaitlistDiscount: 999, bookingDiscount: 1000 })
+    expect(status).toBe(200)
+    expect(body.delePriceB1).toBe(4299)
+    expect(body.bookingDiscount).toBe(1000)
+  })
+
+  it('keeps the saved value of a field the form did not send', async () => {
+    mocks.settingsUpdate.mockImplementation((q, upd) => lean({ key: 'main', ...upd.$set }))
+    await send('/settings', 'PUT', prices)
+    expect('delePriceB1' in mocks.settingsUpdate.mock.calls[0][1].$set).toBe(false)
   })
 
   it('refuses a price that is not a number', async () => {

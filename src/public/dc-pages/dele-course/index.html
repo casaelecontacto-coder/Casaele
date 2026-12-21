@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/dc-pages/support.js"></script>
+<script src="/dc-pages/prices.js"></script>
 </head>
 <body>
 <x-dc>
@@ -481,13 +482,13 @@
     </div>
     <div style="text-align:left;background:#17110e;color:#fff;border-radius:26px;padding:clamp(28px,3.6vw,42px);box-shadow:0 8px 0 rgba(23,17,14,.2)">
       <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:20px">
-        <span style="font-family:'Zen Maru Gothic',system-ui,sans-serif;font-weight:900;font-size:clamp(36px,5vw,56px);line-height:.95;color:#f2d17f">₹4,999</span>
+        <span style="font-family:'Zen Maru Gothic',system-ui,sans-serif;font-weight:900;font-size:clamp(36px,5vw,56px);line-height:.95;color:#f2d17f">{{ pDele }}</span>
         <span style="font-size:15px;color:rgba(255,255,255,.65)">— Standard Price</span>
       </div>
       <ul style="list-style:none;margin:0 0 26px;padding:0;display:flex;flex-direction:column;gap:11px;font-size:15.5px;line-height:1.45">
-        <li style="display:flex;gap:11px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Early Bird: First 3 enrolments save ₹400</span></li>
+        <li style="display:flex;gap:11px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Early Bird: First 3 enrolments save {{ pEarly }}</span></li>
         <li style="display:flex;gap:11px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Cohort capped at 8 students.</span></li>
-        <li style="display:flex;gap:11px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Enrol with a study partner and both save ₹200.</span></li>
+        <li style="display:flex;gap:11px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Enrol with a study partner and both save {{ pPartner }}.</span></li>
       </ul>
       <div style="height:1.5px;background:rgba(255,255,255,.16);margin:0 0 24px"></div>
       <ul style="list-style:none;margin:0 0 28px;padding:0;display:flex;flex-direction:column;gap:11px;font-size:15.5px;line-height:1.45">
@@ -974,11 +975,11 @@
       <p style="margin:0 0 16px;font-family:'Zen Maru Gothic',system-ui,sans-serif;font-weight:900;font-size:clamp(17px,2vw,22px);line-height:1.2;color:#f2d17f">ENROL BEFORE THE DEADLINE</p>
       <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:18px">
         <span style="font-size:15px;color:rgba(255,255,255,.65)">Standard Price:</span>
-        <span style="font-family:'Zen Maru Gothic',system-ui,sans-serif;font-weight:900;font-size:clamp(36px,5vw,56px);line-height:.95;color:#f2d17f">₹4,299</span>
+        <span style="font-family:'Zen Maru Gothic',system-ui,sans-serif;font-weight:900;font-size:clamp(36px,5vw,56px);line-height:.95;color:#f2d17f">{{ pDele }}</span>
       </div>
       <ul style="list-style:none;margin:0 0 20px;padding:0;display:flex;flex-direction:column;gap:9px;font-size:15.5px;line-height:1.5;color:rgba(255,255,255,.82)">
-        <li style="display:flex;gap:10px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Early Bird: first 3 enrolments save ₹400.</span></li>
-        <li style="display:flex;gap:10px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Enrol with a study partner and both save ₹200.</span></li>
+        <li style="display:flex;gap:10px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Early Bird: first 3 enrolments save {{ pEarly }}.</span></li>
+        <li style="display:flex;gap:10px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Enrol with a study partner and both save {{ pPartner }}.</span></li>
         <li style="display:flex;gap:10px"><span style="color:#f2d17f;font-weight:800;flex:none">→</span><span>Cohort capped at 8 students.</span></li>
       </ul>
       <p style="margin:0 0 26px;font-size:15.5px;line-height:1.5;color:rgba(255,255,255,.75)">Enrollment closes on <span style="text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;color:#fff">28 August 2026</span>.</p>
@@ -1248,6 +1249,7 @@ class Component extends DCLogic {
   state = { levelId: this.props.defaultLevel || "B1", openUnit: null, openFaq: null, videoStarted: false, realReviews: [], reviewsLoaded: false };
 
   componentDidMount() {
+    if (window.cdePrices) window.cdePrices.load().then((px) => this.setState({ px }));
     // There's no DELE-specific course in the backend yet — the only real
     // Course document right now is "Club de Conversación" (id below). So
     // this section shows real reviews for that course instead of fake
@@ -1281,6 +1283,10 @@ class Component extends DCLogic {
   renderVals() {
     const levelId = this.state.levelId;
     const data = LEVELS[levelId];
+    // prices from the backend (admin → Course Information → Prices and offers)
+    const px = this.state.px || (window.cdePrices && window.cdePrices.now) || {};
+    const priceOf = (id) => (px["delePrice" + id] != null ? px["delePrice" + id] : LEVELS[id].price);
+    const inr = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
     const seatsLeft = Math.max(0, Math.min(6, this.props.seatsLeft ?? 3));
 
     const units = data.units.map((u, idx) => ({
@@ -1325,7 +1331,7 @@ class Component extends DCLogic {
         name: NAMES[id],
         proves: PROVES[id],
         weeks: d.weeks,
-        price: "₹" + d.price.toLocaleString("en-IN"),
+        price: inr(priceOf(id)),
         bg: on ? "#a91f24" : "#fff",
         fg: on ? "#fff" : "#17110e",
         softFg: on ? "rgba(255,255,255,.75)" : "rgba(23,17,14,.65)",
@@ -1367,7 +1373,10 @@ class Component extends DCLogic {
     });
 
     return {
-      level: { name: data.name, weeks: data.weeks, priceLabel: "₹" + data.price.toLocaleString("en-IN") },
+      level: { name: data.name, weeks: data.weeks, priceLabel: inr(priceOf(levelId)) },
+      pDele: inr(priceOf(levelId)),
+      pEarly: inr(px.deleEarlyBirdDiscount != null ? px.deleEarlyBirdDiscount : 400),
+      pPartner: inr(px.deleStudyPartnerDiscount != null ? px.deleStudyPartnerDiscount : 200),
       isB2: levelId === "B2",
       isB1: levelId === "B1",
       videoRef: this.setVideo,
