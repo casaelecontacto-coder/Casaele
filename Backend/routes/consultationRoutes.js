@@ -1,10 +1,14 @@
 import ConsultationRequest from '../models/ConsultationRequest.js'
 import { makeSignupRouter } from './signupRouter.js'
 import { addPayment } from './signupPayment.js'
+import { getSitePrices } from '../services/sitePrices.js'
 
-// Prices live here, not in the browser, so nobody can pay less by editing the page.
-export const CONSULTATION_PRICES = { 30: 549, 60: 999 }
-const priceFor = (s) => CONSULTATION_PRICES[parseInt(s.duration, 10)] || 0
+// Prices come from the admin's Prices tab on the server, never from the browser,
+// so nobody can pay less by editing the page.
+const priceFor = async (s) => {
+  const p = await getSitePrices()
+  return { 30: p.consultation30, 60: p.consultation60 }[parseInt(s.duration, 10)] || 0
+}
 
 const router = makeSignupRouter({
   Model: ConsultationRequest,

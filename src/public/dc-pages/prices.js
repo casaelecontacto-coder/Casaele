@@ -11,7 +11,12 @@
     foundingPriceWeekday: 13999, foundingPriceWeekend: 15499, foundingOfferEnd: '',
     referralDiscount: 500, bookingDiscount: 1000, waitlistDiscount: 600, deleWaitlistDiscount: 999,
     delePriceA2: 4999, delePriceB1: 4299, delePriceB2: 4999,
-    deleEarlyBirdDiscount: 400, deleStudyPartnerDiscount: 200
+    deleEarlyBirdDiscount: 400, deleStudyPartnerDiscount: 200,
+    consultation30: 549, consultation60: 999,
+    clubLowerMonthly: 2200, clubLowerBimonthly: 4200, clubLowerFourmonth: 8000,
+    clubHigherMonthly: 2400, clubHigherBimonthly: 4480, clubHigherFourmonth: 8480,
+    clubLowerMonthlyUsd: 27, clubLowerBimonthlyUsd: 52, clubLowerFourmonthUsd: 99,
+    clubHigherMonthlyUsd: 30, clubHigherBimonthlyUsd: 55, clubHigherFourmonthUsd: 105
   };
   function inr(n) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
   function derive(saved) {

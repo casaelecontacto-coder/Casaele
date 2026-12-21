@@ -37,7 +37,7 @@ export function addPayment(router, { Model, priceFor, describe, who }) {
       if (signup.paymentStatus === 'paid') return res.json({ paid: true })
       if (signup.paymentLinkUrl) return res.json({ paid: false, url: signup.paymentLinkUrl })
 
-      const amount = priceFor(signup)
+      const amount = await priceFor(signup)
       if (!amount) return res.status(400).json({ message: 'Unknown plan' })
       const rz = getRazorpay()
       if (!rz) return res.status(503).json({ message: 'Payments are not available right now.' })
@@ -75,7 +75,9 @@ export function addPayment(router, { Model, priceFor, describe, who }) {
 
       const link = await rz.paymentLink.fetch(signup.paymentLinkId)
       const payment = (link.payments || []).find((p) => p.status === 'captured' || p.status === 'paid')
-      const expected = priceFor(signup) * 100
+      // The link's own amount was set by this server when it was made (and a price changed in the
+      // admin since then shouldn't fail a payment someone already made); without it, today's price.
+      const expected = link.amount || (await priceFor(signup)) * 100
       if (link.status !== 'paid' || !expected || (link.amount_paid || 0) < expected || String(link.reference_id) !== String(signup._id)) {
         return res.json({ paid: false, ...who(signup) })
       }

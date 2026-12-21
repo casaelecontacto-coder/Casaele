@@ -10,6 +10,7 @@ const links = [
   { to: '/admin/feedback', label: 'Feedback', icon: FiStar },
   { to: '/admin/courses', label: 'Courses', icon: FiFileText },
   { to: '/admin/course-info', label: 'Course Information', icon: FiFileText },
+  { to: '/admin/prices', label: 'Prices', icon: FiTag },
   { to: '/admin/categories', label: 'Categories', icon: FiTag },
   { to: '/admin/forms', label: 'Forms', icon: FiMail },
   { to: '/admin/coupons', label: 'Coupons', icon: FiTag },

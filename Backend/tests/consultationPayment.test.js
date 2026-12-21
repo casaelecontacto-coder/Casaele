@@ -6,7 +6,12 @@ import express from 'express'
 
 const mocks = vi.hoisted(() => ({
   findById: vi.fn(), findOneAndUpdate: vi.fn(), create: vi.fn(), linkFetch: vi.fn(), linkCreate: vi.fn(),
-  sendEmail: vi.fn(() => Promise.resolve()), sendConfirmation: vi.fn()
+  sendEmail: vi.fn(() => Promise.resolve()), sendConfirmation: vi.fn(),
+  prices: {}
+}))
+
+vi.mock('../services/sitePrices.js', () => ({
+  getSitePrices: async () => ({ consultation30: 549, consultation60: 999, ...mocks.prices })
 }))
 
 vi.mock('razorpay', () => ({
@@ -37,7 +42,7 @@ const req = (duration, over = {}) => ({
   _id: 'c1', name: 'Test', email: 't@example.com', duration, paymentStatus: 'unpaid', paymentLinkId: 'plink_1', paymentLinkUrl: '', save: vi.fn(), ...over
 })
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => { vi.clearAllMocks(); for (const k in mocks.prices) delete mocks.prices[k] })
 
 describe('consultation payment', () => {
   it('prices a 60-minute call at 999 on the server', async () => {
@@ -52,6 +57,22 @@ describe('consultation payment', () => {
     mocks.linkCreate.mockResolvedValue({ id: 'plink_9', short_url: 'https://rzp.io/rzp/x' })
     await post('/c1/pay-link')
     expect(mocks.linkCreate.mock.calls[0][0].amount).toBe(54900)
+  })
+
+  it('charges the price saved in the admin', async () => {
+    mocks.prices.consultation60 = 1199
+    mocks.findById.mockResolvedValue(req('60 minutes', { paymentLinkId: '' }))
+    mocks.linkCreate.mockResolvedValue({ id: 'plink_9', short_url: 'https://rzp.io/rzp/x' })
+    await post('/c1/pay-link')
+    expect(mocks.linkCreate.mock.calls[0][0].amount).toBe(119900)
+  })
+
+  it('accepts a payment made at the price its link was created with', async () => {
+    mocks.prices.consultation60 = 1199
+    mocks.findById.mockResolvedValue(req('60 minutes'))
+    mocks.findOneAndUpdate.mockResolvedValue(req('60 minutes', { paymentStatus: 'paid' }))
+    mocks.linkFetch.mockResolvedValue({ status: 'paid', amount: 99900, amount_paid: 99900, reference_id: 'c1', payments: [{ payment_id: 'pay_1', status: 'captured' }] })
+    expect((await post('/c1/verify')).body.paid).toBe(true)
   })
 
   it('refuses an unknown length', async () => {

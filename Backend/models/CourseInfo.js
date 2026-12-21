@@ -34,6 +34,12 @@ export const SETTINGS_DEFAULTS = {
   delePriceB2: 4999,
   deleEarlyBirdDiscount: 400,    // first 3 enrolments
   deleStudyPartnerDiscount: 200, // each, when two enrol together
+  consultation30: 549,           // 1:1 intro call, 30 minutes (what the payment link charges)
+  consultation60: 999,           // 1:1 intro call, 60 minutes
+  clubLowerMonthly: 2200, clubLowerBimonthly: 4200, clubLowerFourmonth: 8000,      // Conversation Club, INR (charged)
+  clubHigherMonthly: 2400, clubHigherBimonthly: 4480, clubHigherFourmonth: 8480,
+  clubLowerMonthlyUsd: 27, clubLowerBimonthlyUsd: 52, clubLowerFourmonthUsd: 99,   // shown beside the INR price
+  clubHigherMonthlyUsd: 30, clubHigherBimonthlyUsd: 55, clubHigherFourmonthUsd: 105,
 }
 const settingsSchema = new mongoose.Schema({
   key: { type: String, required: true, unique: true, default: 'main' },
@@ -51,6 +57,12 @@ const settingsSchema = new mongoose.Schema({
   delePriceB2: { type: Number, min: 0 },
   deleEarlyBirdDiscount: { type: Number, min: 0 },
   deleStudyPartnerDiscount: { type: Number, min: 0 },
+  consultation30: { type: Number, min: 0 },
+  consultation60: { type: Number, min: 0 },
+  clubLowerMonthly: { type: Number, min: 0 }, clubLowerBimonthly: { type: Number, min: 0 }, clubLowerFourmonth: { type: Number, min: 0 },
+  clubHigherMonthly: { type: Number, min: 0 }, clubHigherBimonthly: { type: Number, min: 0 }, clubHigherFourmonth: { type: Number, min: 0 },
+  clubLowerMonthlyUsd: { type: Number, min: 0 }, clubLowerBimonthlyUsd: { type: Number, min: 0 }, clubLowerFourmonthUsd: { type: Number, min: 0 },
+  clubHigherMonthlyUsd: { type: Number, min: 0 }, clubHigherBimonthlyUsd: { type: Number, min: 0 }, clubHigherFourmonthUsd: { type: Number, min: 0 },
 }, { timestamps: true })
 
 export const CourseBatch = mongoose.models.CourseBatch || mongoose.model('CourseBatch', batchSchema)

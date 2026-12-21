@@ -48,6 +48,7 @@ const Materials = lazy(() => import("./pages/admin/Materials"));
 const FeedbackManager = lazy(() => import("./pages/admin/FeedbackManager"));
 const Courses = lazy(() => import("./pages/admin/Courses"));
 const CourseInfo = lazy(() => import("./pages/admin/CourseInfo"));
+const Prices = lazy(() => import("./pages/admin/Prices"));
 const Categories = lazy(() => import("./pages/admin/Categories"));
 const Forms = lazy(() => import("./pages/admin/Forms"));
 const Coupons = lazy(() => import("./pages/admin/Coupons"));
@@ -133,6 +134,7 @@ function AppWrapper() {
               <Route path="reviews" element={<Navigate to="/admin/feedback" replace />} />
               <Route path="courses" element={<Courses />} />
               <Route path="course-info" element={<CourseInfo />} />
+              <Route path="prices" element={<Prices />} />
               <Route path="categories" element={<Categories />} />
               <Route path="forms" element={<Forms />} />
               <Route path="coupons" element={<Coupons />} />

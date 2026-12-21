@@ -1,18 +1,19 @@
 import ClubSignup from '../models/ClubSignup.js'
 import { makeSignupRouter } from './signupRouter.js'
 import { addPayment } from './signupPayment.js'
+import { getSitePrices } from '../services/sitePrices.js'
 
-// Prices live here, not in the browser, so nobody can pay less by editing the page.
-export const CLUB_PRICES = {
-  lower: { title: 'Lower intermediate', monthly: 2200, bimonthly: 4200, fourmonth: 8000 },
-  higher: { title: 'Higher intermediate', monthly: 2400, bimonthly: 4480, fourmonth: 8480 }
-}
-const PLAN_NAMES = { monthly: 'Monthly', bimonthly: 'Bi-Monthly', fourmonth: 'Four-Month' }
+// Prices come from the admin's Prices tab on the server, never from the browser,
+// so nobody can pay less by editing the page.
+const CLUBS = { Lower: 'Lower intermediate', Higher: 'Higher intermediate' }
+const PLAN_NAMES = { Monthly: 'Monthly', Bimonthly: 'Bi-Monthly', Fourmonth: 'Four-Month' }
 
-const priceFor = (clubTitle, planName) => {
-  const club = Object.values(CLUB_PRICES).find((c) => c.title === clubTitle)
-  const planKey = Object.keys(PLAN_NAMES).find((k) => PLAN_NAMES[k] === planName)
-  return club && planKey ? club[planKey] : 0
+const priceFor = async (clubTitle, planName) => {
+  const club = Object.keys(CLUBS).find((k) => CLUBS[k] === clubTitle)
+  const plan = Object.keys(PLAN_NAMES).find((k) => PLAN_NAMES[k] === planName)
+  if (!club || !plan) return 0
+  const p = await getSitePrices()
+  return p['club' + club + plan] || 0
 }
 
 const router = makeSignupRouter({
